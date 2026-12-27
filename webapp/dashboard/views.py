@@ -8,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from devices.models import Device
-from incidents.models import INJECTABLE_FAULT_TYPES, FaultType, Incident, RemediationMode
+from incidents.models import CAUSE_LABELS, EXPECTED_CAUSES, INJECTABLE_FAULT_TYPES, FaultType, Incident, RemediationMode
 
 
 def _resolved_trial_incidents():
@@ -61,8 +61,61 @@ def summary_stats() -> list[dict]:
     return rows
 
 
+LEAK_FAULTS = (FaultType.SLOW_LEAK, FaultType.MEMORY_LEAK)
+
+
+def early_detection_stats() -> list[dict]:
+    """Leak trials with edge healing on: time to detect with the trend
+    detector on vs. threshold only, per leak fault."""
+    rows = []
+    for fault in LEAK_FAULTS:
+        group = [i for i in _resolved_trial_incidents().filter(fault_type=fault, edge_healing=True)]
+        on = [i.mttd_seconds for i in group if i.anomaly_detection and i.mttd_seconds is not None]
+        off = [i.mttd_seconds for i in group if i.anomaly_detection is False and i.mttd_seconds is not None]
+        early = sum(1 for i in group if i.anomaly_detection and i.detection_signal == "heap_trend")
+        on_s, off_s = _stats_for(on), _stats_for(off)
+        speedup = None
+        if on_s["mean"] and off_s["mean"]:
+            speedup = round(off_s["mean"] / on_s["mean"], 1)
+        rows.append({
+            "fault_type": fault, "label": FaultType(fault).label, "on": on_s, "off": off_s,
+            "speedup": speedup, "early": early,
+        })
+    return rows
+
+
+def diagnosis_stats() -> dict:
+    """How often the on-device diagnosis named the injected fault's cause."""
+    incidents = [i for i in Incident.objects.filter(diagnosis__isnull=False).exclude(fault_type=FaultType.ORGANIC)
+                 if i.diagnosis_correct is not None]
+    rows = []
+    for fault, _ in INJECTABLE_FAULT_TYPES:
+        if fault not in EXPECTED_CAUSES:
+            continue
+        group = [i for i in incidents if i.fault_type == fault]
+        correct = sum(1 for i in group if i.diagnosis_correct)
+        confs = [i.diagnosis["conf"] for i in group if isinstance(i.diagnosis.get("conf"), (int, float))]
+        causes = Counter(i.diagnosis_cause for i in group)
+        rows.append({
+            "fault_type": fault,
+            "label": FaultType(fault).label,
+            "expected": ", ".join(CAUSE_LABELS.get(c, c) for c in sorted(EXPECTED_CAUSES[fault])),
+            "n": len(group),
+            "correct": correct,
+            "accuracy": round(100 * correct / len(group)) if group else None,
+            "mean_conf": round(100 * statistics.mean(confs)) if confs else None,
+            "causes": [(CAUSE_LABELS.get(c, c), n) for c, n in causes.most_common()],
+        })
+    total = len(incidents)
+    correct = sum(1 for i in incidents if i.diagnosis_correct)
+    return {"rows": rows, "n": total, "correct": correct,
+            "accuracy": round(100 * correct / total) if total else None}
+
+
 def analytics(request):
     context = {
+        "early": early_detection_stats(),
+        "diagnosis": diagnosis_stats(),
         "stats": summary_stats(),
         "fault_types": INJECTABLE_FAULT_TYPES,
         "remediation_modes": RemediationMode.choices,
@@ -108,6 +161,7 @@ def start_batch_trial(request):
             "remediation_mode": request.POST["remediation_mode"],
             "num_trials": int(request.POST.get("num_trials", 10)),
             "edge_healing": {"on": True, "off": False}.get(edge_choice),
+            "anomaly_detection": {"on": True, "off": False}.get(request.POST.get("anomaly_detection", "keep")),
         },
     )
 
@@ -129,6 +183,7 @@ def csv_export(request):
         "injected_at", "detected_at", "remediation_started_at", "remediated_at",
         "verified_healthy_at", "escalated_at", "detected_by", "detection_signal", "resolved_by",
         "messages_dropped", "mttd_seconds", "mttr_seconds", "cloud_actions", "notes",
+        "anomaly_detection", "diagnosis_cause", "diagnosis_confidence", "diagnosis_correct",
     ])
     incidents = Incident.objects.select_related("device").prefetch_related("actions")
     for incident in incidents:
@@ -144,5 +199,8 @@ def csv_export(request):
             incident.mttd_seconds if incident.mttd_seconds is not None else "",
             incident.mttr_seconds if incident.mttr_seconds is not None else "",
             cloud_actions, incident.notes,
+            _edge_label(incident.anomaly_detection), incident.diagnosis_cause,
+            (incident.diagnosis or {}).get("conf", ""),
+            "" if incident.diagnosis_correct is None else incident.diagnosis_correct,
         ])
     return response

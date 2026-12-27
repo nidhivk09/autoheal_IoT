@@ -1,0 +1,40 @@
+{# On-device root-cause diagnosis for one incident. Expects `incident`; `compact` hides the header link. #}
+{% with conf=incident.diagnosis_confidence_pct %}
+<div class="flex items-start justify-between gap-4">
+    <div>
+        <div class="text-[11px] uppercase tracking-wider text-muted">Diagnosed root cause</div>
+        <div class="text-xl font-semibold mt-0.5">{{ incident.diagnosis_label }}</div>
+        <div class="mono text-muted mt-0.5">{{ incident.diagnosis_cause }}</div>
+    </div>
+    {% if incident.diagnosis_correct is True %}
+        <span class="badge-ok whitespace-nowrap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="w-3 h-3"><path d="M5 12l5 5L20 7"/></svg>Matches injected fault</span>
+    {% elif incident.diagnosis_correct is False %}
+        <span class="badge-bad whitespace-nowrap">Differs from injected fault</span>
+    {% endif %}
+</div>
+
+{% if conf is not None %}
+<div class="mt-4">
+    <div class="flex justify-between text-xs mb-1.5"><span class="text-muted">Confidence</span><span class="font-semibold tabular-nums">{{ conf }}%</span></div>
+    <div class="h-2.5 rounded-full bg-canvas border border-line overflow-hidden">
+        <div class="h-full rounded-full {% if conf >= 70 %}bg-accent{% elif conf >= 40 %}bg-warn{% else %}bg-bad{% endif %}" style="width: {{ conf }}%"></div>
+    </div>
+    {% if incident.diagnosis_alt_label %}
+    <div class="flex justify-between text-xs mt-2 text-muted">
+        <span>Runner-up: {{ incident.diagnosis_alt_label }}</span><span class="tabular-nums">{{ incident.diagnosis_alt_pct }}%</span>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if incident.diagnosis.ev %}
+<div class="mt-5">
+    <div class="text-[11px] uppercase tracking-wider text-muted mb-2">Evidence the device used</div>
+    <ul class="space-y-1.5">
+        {% for line in incident.diagnosis.ev %}
+        <li class="flex gap-2.5 text-sm"><span class="mt-[7px] w-1.5 h-1.5 rounded-full bg-accent shrink-0"></span><span>{{ line }}</span></li>
+        {% endfor %}
+    </ul>
+</div>
+{% endif %}
+{% endwith %}

@@ -118,6 +118,7 @@ def run_batch_trial(
     remediation_mode: str,
     num_trials: int,
     edge_healing: bool | None = None,
+    anomaly_detection: bool | None = None,
     timeout_seconds: int = DEFAULT_TRIAL_TIMEOUT_SECONDS,
     gap_seconds: int = DEFAULT_TRIAL_GAP_SECONDS,
     manual_response_delay_seconds: int = DEFAULT_MANUAL_RESPONSE_DELAY_SECONDS,
@@ -135,16 +136,22 @@ def run_batch_trial(
 
     device = Device.objects.get(device_id=device_id)
     logger.info(
-        "starting batch trial: device=%s fault_type=%s mode=%s edge_healing=%s n=%d",
-        device_id, fault_type, remediation_mode, edge_healing, num_trials,
+        "starting batch trial: device=%s fault_type=%s mode=%s edge_healing=%s anomaly_detection=%s n=%d",
+        device_id, fault_type, remediation_mode, edge_healing, anomaly_detection, num_trials,
     )
 
+    changed = []
     if edge_healing is not None and device.desired_edge_healing != edge_healing:
         device.desired_edge_healing = edge_healing
-        device.save(update_fields=["desired_edge_healing"])
+        changed.append("desired_edge_healing")
+    if anomaly_detection is not None and device.desired_anomaly_detection != anomaly_detection:
+        device.desired_anomaly_detection = anomaly_detection
+        changed.append("desired_anomaly_detection")
+    if changed:
+        device.save(update_fields=changed)
         push_desired_config(device)
         if not wait_for_running_config(device):
-            logger.error("device %s never applied edge_healing=%s; aborting batch", device_id, edge_healing)
+            logger.error("device %s never applied %s; aborting batch", device_id, device.desired_config())
             return
 
     for trial_index in range(1, num_trials + 1):

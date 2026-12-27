@@ -26,6 +26,7 @@
             {% if incident.detected_at %}
                 <div class="text-sm font-medium">Detected by {{ incident.get_detected_by_display|default:"?" }} in {{ incident.mttd_seconds|floatformat:1 }} s</div>
                 <div class="text-xs text-muted">{{ incident.detected_at|date:"H:i:s" }}{% if incident.detection_signal %} &middot; signal <span class="mono">{{ incident.detection_signal }}</span>{% endif %}</div>
+                {% if incident.detection_signal == "heap_trend" %}<div class="mt-1"><span class="badge-warn">Early warning: caught before the heap threshold</span></div>{% endif %}
             {% else %}
                 <div class="text-sm text-muted">Waiting for detection&hellip;</div>
             {% endif %}

@@ -32,6 +32,7 @@ class Device(models.Model):
     desired_telemetry_interval_s = models.PositiveIntegerField(default=5, db_default=5)
     desired_heap_low_bytes = models.PositiveIntegerField(default=70000, db_default=70000)
     desired_edge_healing = models.BooleanField(default=True, db_default=True)
+    desired_anomaly_detection = models.BooleanField(default=True, db_default=True)
 
     # While set in the future (e.g. during a firmware rollout), the ingestion
     # service doesn't raise staleness detections for this device.
@@ -59,6 +60,7 @@ class Device(models.Model):
             "telemetry_interval_s": self.desired_telemetry_interval_s,
             "heap_low_bytes": self.desired_heap_low_bytes,
             "edge_healing": self.desired_edge_healing,
+            "anomaly_detection": self.desired_anomaly_detection,
         }
 
     @staticmethod
@@ -71,6 +73,8 @@ class Device(models.Model):
             "telemetry_interval_s": int(latest["telemetry_interval_s"]),
             "heap_low_bytes": int(latest["heap_low_bytes"]),
             "edge_healing": bool(latest["edge_healing"]),
+            # firmware before the health model doesn't report it; it behaved as "off"
+            "anomaly_detection": bool(latest.get("anomaly_detection", False)),
         }
 
 

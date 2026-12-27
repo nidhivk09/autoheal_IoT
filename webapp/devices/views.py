@@ -65,11 +65,15 @@ def device_detail(request, device_id: str):
         "device": device,
         "running": Device.running_config(device.latest),
         "incidents": device.incidents.all()[:10],
+        "last_diagnosis": device.incidents.filter(diagnosis__isnull=False).order_by("-injected_at").first(),
     }
     return render(request, "devices/detail.html", context)
 
 
-CHART_METRICS = ("free_heap", "rssi", "edge_heals", "buffered")
+CHART_METRICS = ("free_heap", "rssi", "edge_heals", "buffered", "health", "leak_score")
+# Latest values of the on-device health model (firmware/include/health_monitor.h).
+HEALTH_METRICS = ("health", "h_mem", "h_msg", "h_link", "h_live", "heap_slope", "heap_eta_s", "leak_score",
+                  "rate_z", "free_heap", "heap_low_bytes", "anomaly_detection")
 
 
 def device_metrics(request, device_id: str):
@@ -81,6 +85,8 @@ def device_metrics(request, device_id: str):
         rows = list(device.metrics.filter(metric=name).order_by("-timestamp").values_list("timestamp", "value")[:points])
         rows.reverse()
         series[name] = {"t": [t.isoformat() for t, _ in rows], "v": [v for _, v in rows]}
+    latest = device.latest_metrics()
+    series["latest"] = {k: latest.get(k) for k in HEALTH_METRICS}
     return JsonResponse(series)
 
 
@@ -96,7 +102,9 @@ def update_config(request, device_id: str):
         messages.error(request, "Interval and heap threshold must be numbers.")
         return redirect("devices:detail", device_id=device_id)
     device.desired_edge_healing = request.POST.get("edge_healing") == "on"
-    device.save(update_fields=["desired_telemetry_interval_s", "desired_heap_low_bytes", "desired_edge_healing"])
+    device.desired_anomaly_detection = request.POST.get("anomaly_detection") == "on"
+    device.save(update_fields=["desired_telemetry_interval_s", "desired_heap_low_bytes", "desired_edge_healing",
+                               "desired_anomaly_detection"])
 
     try:
         push_desired_config(device)

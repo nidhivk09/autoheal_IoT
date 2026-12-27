@@ -16,6 +16,78 @@
 </div>
 {% endif %}
 
+<div class="flex items-center gap-2 mb-3">
+    <h2 class="section-title mb-0">Edge intelligence</h2>
+    <span class="badge-neutral">early leak detection &middot; on-device diagnosis</span>
+</div>
+<div class="grid lg:grid-cols-2 gap-6 mb-8">
+    <div class="card">
+        <div class="card-head"><div><div class="card-title">Early leak detection</div><div class="card-sub">Mean time to detect, edge healing on: trend detector vs. threshold only</div></div></div>
+        <div class="card-body">
+            {% for row in early %}
+            <div class="{% if not forloop.first %}mt-6 pt-5 border-t border-line{% endif %}">
+                <div class="flex items-baseline justify-between gap-3 mb-3">
+                    <div class="text-sm font-semibold">{{ row.label }}</div>
+                    {% if row.speedup and row.speedup >= 1.2 %}<span class="badge-ok">{{ row.speedup }}&times; faster</span>{% endif %}
+                </div>
+                {% if row.on.n or row.off.n %}
+                {% with on=row.on.mean|default:0 off=row.off.mean|default:0 %}
+                <div class="space-y-2.5 early-pair">
+                    <div class="grid grid-cols-[7.5rem_1fr_4.5rem] items-center gap-3 text-xs">
+                        <span class="text-muted">Trend + threshold</span>
+                        <div class="h-5 rounded bg-canvas overflow-hidden"><div class="h-full bg-accent rounded early-bar" data-v="{{ on }}"></div></div>
+                        <span class="tabular-nums text-right font-medium">{% if row.on.n %}{{ row.on.mean }} s{% else %}&ndash;{% endif %}</span>
+                    </div>
+                    <div class="grid grid-cols-[7.5rem_1fr_4.5rem] items-center gap-3 text-xs">
+                        <span class="text-muted">Threshold only</span>
+                        <div class="h-5 rounded bg-canvas overflow-hidden"><div class="h-full bg-[#b9c3cc] rounded early-bar" data-v="{{ off }}"></div></div>
+                        <span class="tabular-nums text-right font-medium">{% if row.off.n %}{{ row.off.mean }} s{% else %}&ndash;{% endif %}</span>
+                    </div>
+                </div>
+                <div class="text-xs text-muted mt-2">n = {{ row.on.n }} / {{ row.off.n }} trials{% if row.early %} &middot; {{ row.early }} caught early by <span class="mono">heap_trend</span>{% endif %}</div>
+                {% endwith %}
+                {% else %}
+                <p class="text-sm text-muted">No trials yet. Run a batch with early leak detection on, then off.</p>
+                {% endif %}
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <div class="card">
+        <div class="card-head">
+            <div><div class="card-title">Diagnosis accuracy</div><div class="card-sub">Did the device name the injected fault's root cause?</div></div>
+            {% if diagnosis.accuracy is not None %}
+            <div class="text-right"><div class="text-2xl font-semibold tabular-nums leading-none">{{ diagnosis.accuracy }}%</div><div class="text-[11px] text-muted mt-1">{{ diagnosis.correct }} of {{ diagnosis.n }}</div></div>
+            {% endif %}
+        </div>
+        <style>
+            /* narrower card than the other tables: tighter cells so the numbers stay in view */
+            .table.diag-table thead th, .table.diag-table tbody td { padding-left: .75rem; padding-right: .75rem; }
+            .table.diag-table thead th:first-child, .table.diag-table tbody td:first-child { padding-left: 1.25rem; }
+            .table.diag-table thead th:last-child, .table.diag-table tbody td:last-child { padding-right: 1.25rem; }
+        </style>
+        <div class="overflow-x-auto">
+        <table class="table diag-table">
+            <thead><tr><th>Fault</th><th>Diagnosed as</th><th class="text-right">Accuracy</th></tr></thead>
+            <tbody>
+                {% for row in diagnosis.rows %}
+                <tr>
+                    <td class="leading-snug">{{ row.label }}</td>
+                    <td class="text-xs text-muted leading-snug">{% for cause, n in row.causes %}<span class="whitespace-nowrap">{{ cause }} &times;{{ n }}</span>{% if not forloop.last %}<br>{% endif %}{% empty %}&ndash;{% endfor %}</td>
+                    <td class="text-right tabular-nums whitespace-nowrap">
+                        {% if row.accuracy is None %}<span class="text-muted">&ndash;</span>
+                        {% else %}<span class="{% if row.accuracy >= 90 %}text-ok{% elif row.accuracy >= 60 %}text-warn{% else %}text-bad{% endif %} font-medium">{{ row.accuracy }}%</span> <span class="text-muted text-xs">({{ row.n }})</span>{% endif %}
+                        {% if row.mean_conf is not None %}<div class="text-[11px] text-muted mt-0.5">conf. {{ row.mean_conf }}%</div>{% endif %}
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+        </div>
+    </div>
+</div>
+
 <div class="card mb-6">
     <div class="card-head">
         <div><div class="card-title">Mean time to recover by fault type</div><div class="card-sub">One bar per remediation mode and edge-healing setting</div></div>
@@ -98,10 +170,18 @@
                 </select>
             </div>
             <div>
+                <label class="label">Early leak detection</label>
+                <select name="anomaly_detection" class="input">
+                    <option value="keep">Keep device's current setting</option>
+                    <option value="on">On (trend + threshold)</option>
+                    <option value="off">Off (threshold only)</option>
+                </select>
+            </div>
+            <div>
                 <label class="label">Number of trials</label>
                 <input type="number" name="num_trials" value="20" min="1" max="100" class="input">
             </div>
-            <div class="flex items-end">
+            <div class="flex items-end sm:col-span-2">
                 <button type="submit" class="btn-primary w-full">Start batch trial</button>
             </div>
         </div>
@@ -119,6 +199,12 @@
 
 {% block scripts %}
 <script>
+// Early-detection bars: scale each pair to the slower of the two.
+document.querySelectorAll('.early-bar').forEach(bar => {
+    const pair = bar.closest('.early-pair').querySelectorAll('.early-bar');
+    const max = Math.max(...[...pair].map(b => parseFloat(b.dataset.v) || 0));
+    bar.style.width = max ? (100 * (parseFloat(bar.dataset.v) || 0) / max) + '%' : '0%';
+});
 const palette = ['#1f6f50', '#8fbfa8', '#a86a12', '#e2c08d', '#5b6b7a', '#b9c3cc'];
 fetch("{% url 'dashboard:chart_data' %}")
     .then(r => r.json())
