@@ -1,0 +1,4 @@
+data/
+firmware/.pio/
+firmware_bin/*.bin
+.venv/

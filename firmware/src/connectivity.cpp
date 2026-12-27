@@ -121,7 +121,17 @@ void serviceWifi(uint32_t now) {
 
 namespace conn {
 
-void begin(const Credentials& creds) { s_creds = creds; }
+void begin(const Credentials& creds) {
+    s_creds = creds;
+    // Log why each WiFi attempt fails: 201 = network not found (wrong SSID or
+    // band), 15/204 = handshake failed (usually wrong password), 202 = auth
+    // rejected (e.g. WPA3-only), 2/203 = AP refused the association.
+    WiFi.onEvent(
+        [](WiFiEvent_t, WiFiEventInfo_t info) {
+            LOGI("wifi: disconnected, reason=%u", (unsigned)info.wifi_sta_disconnected.reason);
+        },
+        ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+}
 
 void loop() {
     const uint32_t now = millis();

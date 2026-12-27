@@ -1,0 +1,22 @@
+{
+  "_comment": "The demo fleet. physical=true is the real ESP32 (connects over Wi-Fi to the laptop); the rest are simulated in the hub process. Edit names/configs freely, then run ./setup.sh again.",
+  "devices": [
+    {"device_id": "esp32-01", "display_name": "ESP32 field node", "physical": true,
+     "config": {"telemetry_interval_s": 5, "heap_low_bytes": 70000, "edge_healing": true, "anomaly_detection": true}},
+    {"device_id": "esp32-02", "display_name": "Cold-room temperature logger", "physical": false,
+     "sim": {"base_heap": 168000, "rssi": -58},
+     "config": {"telemetry_interval_s": 5, "heap_low_bytes": 70000, "edge_healing": true, "anomaly_detection": true}},
+    {"device_id": "esp32-03", "display_name": "Pump vibration monitor", "physical": false,
+     "sim": {"base_heap": 161000, "rssi": -66},
+     "config": {"telemetry_interval_s": 5, "heap_low_bytes": 70000, "edge_healing": true, "anomaly_detection": true}},
+    {"device_id": "esp32-04", "display_name": "Greenhouse climate node", "physical": false,
+     "sim": {"base_heap": 172000, "rssi": -71},
+     "config": {"telemetry_interval_s": 5, "heap_low_bytes": 70000, "edge_healing": true, "anomaly_detection": true}},
+    {"device_id": "esp32-05", "display_name": "Water-tank level sensor", "physical": false,
+     "sim": {"base_heap": 164000, "rssi": -62},
+     "config": {"telemetry_interval_s": 5, "heap_low_bytes": 70000, "edge_healing": false, "anomaly_detection": true}},
+    {"device_id": "esp32-06", "display_name": "Lab air-quality node", "physical": false,
+     "sim": {"base_heap": 166000, "rssi": -77},
+     "config": {"telemetry_interval_s": 5, "heap_low_bytes": 70000, "edge_healing": true, "anomaly_detection": true}}
+  ]
+}
