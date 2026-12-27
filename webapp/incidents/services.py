@@ -57,6 +57,7 @@ def inject_and_create_incident(device: Device, fault_type: str, remediation_mode
         fault_type=fault_type,
         remediation_mode=remediation_mode,
         edge_healing=device.desired_edge_healing,
+        anomaly_detection=device.desired_anomaly_detection,
         injected_at=timezone.now(),
         trial_number=prior_trials + 1,
         notes="" if success else f"injection command reported failure: {output}",
@@ -161,7 +162,7 @@ def apply_recovery_event(device: Device, event: dict) -> Incident | None:
                 injected_at=start, detected_at=start, detected_by=Tier.EDGE,
                 detection_signal=signal, remediation_started_at=remediated or start,
                 remediated_at=remediated or verified, verified_healthy_at=verified,
-                resolved_by=Tier.EDGE,
+                resolved_by=Tier.EDGE, diagnosis=_diagnosis(event),
             )
             _record_event_action(incident, tier, event, remediated or verified, verified)
             return incident
@@ -191,16 +192,25 @@ def apply_recovery_event(device: Device, event: dict) -> Incident | None:
         incident.pending_action = ""
         if event.get("dropped_during") is not None:
             incident.messages_dropped = int(event["dropped_during"])
+        incident.diagnosis = _diagnosis(event) or incident.diagnosis
         incident.save()
         return incident
 
 
+def _diagnosis(event: dict) -> dict | None:
+    diag = event.get("diag")
+    return diag if isinstance(diag, dict) and diag.get("cause") else None
+
+
 def _record_event_action(incident: Incident, tier: str, event: dict, started: datetime,
                          finished: datetime) -> None:
+    detail = f"signal={event.get('signal')} fw={event.get('fw')} dropped={event.get('dropped_during')}"
+    diag = _diagnosis(event)
+    if diag:
+        detail += f" diagnosis={diag['cause']} ({round(100 * float(diag.get('conf', 0)))}%)"
     RemediationAction.objects.create(
         incident=incident, tier=tier, action=event.get("action", "unknown"),
-        started_at=started, finished_at=finished, success=True,
-        detail=f"signal={event.get('signal')} fw={event.get('fw')} dropped={event.get('dropped_during')}",
+        started_at=started, finished_at=finished, success=True, detail=detail,
     )
 
 

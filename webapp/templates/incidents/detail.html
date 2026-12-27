@@ -22,7 +22,14 @@
         {% include "incidents/_status.html" %}
     </div>
 
-    <div class="card self-start">
+    <div class="space-y-6 self-start">
+    {% if incident.diagnosis %}
+    <div class="card">
+        <div class="card-head"><div><div class="card-title">On-device diagnosis</div><div class="card-sub">Why the device chose <span class="mono">{{ incident.actions.last.action|default:"its fix" }}</span></div></div></div>
+        <div class="card-body">{% include "incidents/_diagnosis.html" %}</div>
+    </div>
+    {% endif %}
+    <div class="card">
         <div class="card-head"><div class="card-title">Details</div></div>
         <table class="table">
             <tbody>
@@ -30,12 +37,14 @@
                 <tr><td class="text-muted">Fault</td><td class="text-right">{{ incident.fault_type }}</td></tr>
                 <tr><td class="text-muted">Mode</td><td class="text-right">{{ incident.remediation_mode|capfirst }}</td></tr>
                 <tr><td class="text-muted">Edge healing</td><td class="text-right">{{ incident.edge_healing|yesno:"On,Off,n/a" }}</td></tr>
+                <tr><td class="text-muted">Early leak detection</td><td class="text-right">{{ incident.anomaly_detection|yesno:"On,Off,n/a" }}</td></tr>
                 <tr><td class="text-muted">Injected</td><td class="text-right whitespace-nowrap">{{ incident.injected_at|date:"M j, H:i:s" }}</td></tr>
             </tbody>
         </table>
         {% if incident.notes %}
         <div class="px-5 py-4 border-t border-line text-sm text-muted">{{ incident.notes }}</div>
         {% endif %}
+    </div>
     </div>
 </div>
 {% endblock %}

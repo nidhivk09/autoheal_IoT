@@ -7,6 +7,7 @@ class FaultType(models.TextChoices):
     NETWORK_LOSS = "network_loss", "Network loss (AP outage)"
     TASK_HANG = "task_hang", "Task hang (app component stops)"
     MEMORY_LEAK = "memory_leak", "Memory leak"
+    SLOW_LEAK = "slow_leak", "Slow memory leak (gradual)"
     MESSAGE_FLOOD = "message_flood", "Message flood (runaway telemetry)"
     CONFIG_DRIFT = "config_drift", "Config drift"
     BAD_FIRMWARE = "bad_firmware", "Bad firmware update"
@@ -22,10 +23,38 @@ INJECTABLE_FAULT_TYPES = [c for c in FaultType.choices if c[0] != FaultType.ORGA
 EXPECTED_SIGNALS = {
     FaultType.NETWORK_LOSS: {"link_lost"},
     FaultType.TASK_HANG: {"heartbeat_lost"},
-    FaultType.MEMORY_LEAK: {"heap_low"},
+    FaultType.MEMORY_LEAK: {"heap_low", "heap_trend"},
+    FaultType.SLOW_LEAK: {"heap_low", "heap_trend"},
     FaultType.MESSAGE_FLOOD: {"message_flood"},
     FaultType.CONFIG_DRIFT: {"config_drift"},
     FaultType.BAD_FIRMWARE: {"ota_self_test_failed"},
+}
+
+
+# The root cause the on-device diagnosis should name for each injected
+# fault: used to score diagnosis accuracy. network_loss is a simulated AP
+# outage, so "the AP is unreachable" is the right answer.
+EXPECTED_CAUSES = {
+    FaultType.NETWORK_LOSS: {"ap_unreachable"},
+    FaultType.TASK_HANG: {"app_task_hung"},
+    FaultType.MEMORY_LEAK: {"memory_leak"},
+    FaultType.SLOW_LEAK: {"memory_leak"},
+    FaultType.MESSAGE_FLOOD: {"runaway_producer"},
+    FaultType.CONFIG_DRIFT: {"config_corruption"},
+}
+
+# Display names for diagnosed causes.
+CAUSE_LABELS = {
+    "app_task_hung": "App task hung",
+    "memory_leak": "Memory leak",
+    "runaway_producer": "Runaway message producer",
+    "heap_fragmentation": "Heap fragmentation",
+    "config_corruption": "Config corruption",
+    "ap_unreachable": "Access point unreachable",
+    "weak_signal": "Weak Wi-Fi signal",
+    "auth_rejected": "Wi-Fi authentication rejected",
+    "broker_unreachable": "Broker unreachable",
+    "link_dropped": "Link dropped (no clear cause)",
 }
 
 
@@ -50,6 +79,8 @@ class Incident(models.Model):
     remediation_mode = models.CharField(max_length=20, choices=RemediationMode.choices)
     # Experiment condition: was on-device healing enabled for this trial?
     edge_healing = models.BooleanField(null=True)
+    # Experiment condition: early (trend) leak detection on the device?
+    anomaly_detection = models.BooleanField(null=True)
 
     injected_at = models.DateTimeField()
     detected_at = models.DateTimeField(null=True, blank=True)
@@ -66,6 +97,9 @@ class Incident(models.Model):
     pending_action = models.CharField(max_length=60, blank=True)
     # Telemetry messages the device dropped while it was offline.
     messages_dropped = models.IntegerField(null=True, blank=True)
+    # The device's root-cause diagnosis from the credited recovery event:
+    # {"cause", "conf", "alt", "alt_conf", "ev": [evidence, ...]}
+    diagnosis = models.JSONField(null=True, blank=True)
 
     trial_number = models.IntegerField(default=1)
     notes = models.TextField(blank=True)
@@ -87,6 +121,39 @@ class Incident(models.Model):
         if self.verified_healthy_at:
             return (self.verified_healthy_at - self.injected_at).total_seconds()
         return None
+
+    @property
+    def diagnosis_cause(self) -> str:
+        return (self.diagnosis or {}).get("cause", "")
+
+    @property
+    def diagnosis_label(self) -> str:
+        cause = self.diagnosis_cause
+        return CAUSE_LABELS.get(cause, cause.replace("_", " ").capitalize())
+
+    @property
+    def diagnosis_confidence_pct(self) -> int | None:
+        conf = (self.diagnosis or {}).get("conf")
+        return round(conf * 100) if isinstance(conf, (int, float)) else None
+
+    @property
+    def diagnosis_alt_label(self) -> str:
+        alt = (self.diagnosis or {}).get("alt", "")
+        return CAUSE_LABELS.get(alt, alt.replace("_", " ").capitalize()) if alt else ""
+
+    @property
+    def diagnosis_alt_pct(self) -> int | None:
+        conf = (self.diagnosis or {}).get("alt_conf")
+        return round(conf * 100) if isinstance(conf, (int, float)) else None
+
+    @property
+    def diagnosis_correct(self) -> bool | None:
+        """Did the device name the injected fault's root cause? None when
+        there is no diagnosis or nothing to compare against."""
+        expected = EXPECTED_CAUSES.get(self.fault_type)
+        if not self.diagnosis_cause or expected is None:
+            return None
+        return self.diagnosis_cause in expected
 
     @property
     def pending_step(self) -> str:

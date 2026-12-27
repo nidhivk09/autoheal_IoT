@@ -85,6 +85,38 @@ class InternalApiTests(TestCase):
                         detected_at=epoch(timezone.now()), verified_at=epoch(timezone.now()))
         self.assertEqual(Incident.objects.count(), 1)  # self-recoveries alone aren't recorded
 
+    def test_early_trend_detection_credits_slow_leak_with_diagnosis(self):
+        incident = self.trial(fault_type=FaultType.SLOW_LEAK, anomaly_detection=True)
+        diag = {"cause": "memory_leak", "conf": 0.9, "alt": "app_task_hung", "alt_conf": 0.05,
+                "ev": ["heap falling 1.27 KB/s", "exhaustion forecast in 54 s"]}
+        now = timezone.now()
+        self.post_event(signal="heap_trend", action="restart_app", detected_at=epoch(now - timedelta(seconds=2)),
+                        remediated_at=epoch(now - timedelta(seconds=1)), verified_at=epoch(now), diag=diag)
+        incident.refresh_from_db()
+        self.assertTrue(incident.is_resolved)
+        self.assertEqual(incident.detection_signal, "heap_trend")
+        self.assertEqual(incident.diagnosis["cause"], "memory_leak")
+        self.assertTrue(incident.diagnosis_correct)
+        self.assertEqual(incident.diagnosis_confidence_pct, 90)
+        self.assertIn("diagnosis=memory_leak (90%)", incident.actions.get().detail)
+
+    def test_wrong_diagnosis_is_scored_incorrect(self):
+        incident = self.trial(fault_type=FaultType.MESSAGE_FLOOD)
+        self.post_event(signal="message_flood", action="restart_app", detected_at=epoch(timezone.now()),
+                        verified_at=epoch(timezone.now()), diag={"cause": "memory_leak", "conf": 0.4})
+        incident.refresh_from_db()
+        self.assertTrue(incident.is_resolved)
+        self.assertFalse(incident.diagnosis_correct)
+
+    def test_event_without_diagnosis_still_resolves(self):
+        incident = self.trial(fault_type=FaultType.TASK_HANG)
+        self.post_event(signal="heartbeat_lost", action="restart_app", detected_at=epoch(timezone.now()),
+                        verified_at=epoch(timezone.now()))
+        incident.refresh_from_db()
+        self.assertTrue(incident.is_resolved)
+        self.assertIsNone(incident.diagnosis)
+        self.assertIsNone(incident.diagnosis_correct)
+
     def test_first_tier_to_verify_wins(self):
         incident = self.trial()
         url = f"/internal/incidents/{incident.id}/"

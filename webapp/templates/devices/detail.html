@@ -39,14 +39,88 @@
     </div>
 </div>
 
+<div class="flex items-center gap-2 mb-3">
+    <h2 class="section-title mb-0">Edge intelligence</h2>
+    <span class="badge-neutral">computed on the device</span>
+</div>
+
+<div class="grid lg:grid-cols-3 gap-6 mb-6">
+    {# Health score: 0-100 from four sub-scores, half their mean + half the weakest #}
+    <div class="card">
+        <div class="card-head"><div><div class="card-title">Device health</div><div class="card-sub">Half the average, half the weakest area</div></div></div>
+        <div class="card-body">
+            <div class="flex items-center gap-6">
+                <div class="relative w-32 h-32 shrink-0">
+                    <svg viewBox="0 0 120 120" class="w-32 h-32 -rotate-90">
+                        <circle cx="60" cy="60" r="52" fill="none" stroke="#ece9e3" stroke-width="10"/>
+                        <circle id="healthRing" cx="60" cy="60" r="52" fill="none" stroke="#1f6f50" stroke-width="10" stroke-linecap="round"
+                                stroke-dasharray="326.7" stroke-dashoffset="326.7" style="transition: stroke-dashoffset .8s ease, stroke .4s"/>
+                    </svg>
+                    <div class="absolute inset-0 flex flex-col items-center justify-center">
+                        <div id="healthValue" class="text-[34px] font-semibold tabular-nums leading-none">&ndash;</div>
+                        <div class="text-[11px] text-muted mt-1">of 100</div>
+                    </div>
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div id="healthLabel" class="badge-neutral">No data</div>
+                    <p id="healthHint" class="text-xs text-muted mt-2 leading-relaxed">Waiting for telemetry from firmware with the health model.</p>
+                </div>
+            </div>
+            <div class="mt-6 space-y-3">
+                <div data-part="h_mem"><div class="flex justify-between text-xs mb-1"><span class="text-muted">Memory</span><span class="part-val tabular-nums font-medium">&ndash;</span></div><div class="h-1.5 rounded-full bg-canvas overflow-hidden"><div class="part-bar h-full rounded-full bg-accent" style="width:0%; transition: width .8s ease"></div></div></div>
+                <div data-part="h_msg"><div class="flex justify-between text-xs mb-1"><span class="text-muted">Messaging</span><span class="part-val tabular-nums font-medium">&ndash;</span></div><div class="h-1.5 rounded-full bg-canvas overflow-hidden"><div class="part-bar h-full rounded-full bg-accent" style="width:0%; transition: width .8s ease"></div></div></div>
+                <div data-part="h_link"><div class="flex justify-between text-xs mb-1"><span class="text-muted">Link</span><span class="part-val tabular-nums font-medium">&ndash;</span></div><div class="h-1.5 rounded-full bg-canvas overflow-hidden"><div class="part-bar h-full rounded-full bg-accent" style="width:0%; transition: width .8s ease"></div></div></div>
+                <div data-part="h_live"><div class="flex justify-between text-xs mb-1"><span class="text-muted">Liveness &amp; config</span><span class="part-val tabular-nums font-medium">&ndash;</span></div><div class="h-1.5 rounded-full bg-canvas overflow-hidden"><div class="part-bar h-full rounded-full bg-accent" style="width:0%; transition: width .8s ease"></div></div></div>
+            </div>
+        </div>
+    </div>
+
+    {# Early leak detection: heap vs threshold, with the detector's evidence building up underneath #}
+    <div class="card lg:col-span-2">
+        <div class="card-head">
+            <div><div class="card-title">Early leak detection</div><div class="card-sub">Trend detector vs. the fixed threshold. It acts while heap is still well above the limit.</div></div>
+            <span id="leakBadge" class="badge-neutral">&ndash;</span>
+        </div>
+        <div class="card-body">
+            <div class="grid grid-cols-3 gap-3 mb-4">
+                <div class="rounded-lg bg-canvas border border-line px-4 py-3">
+                    <div class="stat-label">Heap trend</div>
+                    <div class="text-xl font-semibold tabular-nums mt-0.5"><span id="slopeValue">&ndash;</span><span class="text-sm text-muted font-normal"> KB/s</span></div>
+                </div>
+                <div class="rounded-lg bg-canvas border border-line px-4 py-3">
+                    <div class="stat-label">Forecast to limit</div>
+                    <div class="text-xl font-semibold tabular-nums mt-0.5"><span id="etaValue">&ndash;</span></div>
+                </div>
+                <div class="rounded-lg bg-canvas border border-line px-4 py-3">
+                    <div class="stat-label">Leak evidence</div>
+                    <div class="flex items-center gap-2 mt-2">
+                        <div class="flex-1 h-2 rounded-full bg-white border border-line overflow-hidden"><div id="evidenceBar" class="h-full bg-warn rounded-full" style="width:0%; transition: width .8s ease"></div></div>
+                        <span id="evidenceValue" class="text-sm font-semibold tabular-nums w-10 text-right">&ndash;</span>
+                    </div>
+                </div>
+            </div>
+            <div class="h-56"><canvas id="heapChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
 <div class="grid lg:grid-cols-2 gap-6 mb-6">
     <div class="card">
-        <div class="card-head"><div><div class="card-title">Free heap</div><div class="card-sub">KB, recent telemetry</div></div></div>
-        <div class="card-body"><div class="h-56"><canvas id="heapChart"></canvas></div></div>
+        <div class="card-head">
+            <div><div class="card-title">Last diagnosis</div><div class="card-sub">The device diagnoses the root cause before it repairs anything</div></div>
+            {% if last_diagnosis %}<a class="link text-sm whitespace-nowrap" href="{% url 'incidents:detail' last_diagnosis.id %}">Incident #{{ last_diagnosis.id }} &rarr;</a>{% endif %}
+        </div>
+        <div class="card-body">
+            {% if last_diagnosis %}
+                {% include "incidents/_diagnosis.html" with incident=last_diagnosis %}
+            {% else %}
+                <p class="text-sm text-muted">No diagnosed incidents yet. Inject a fault to see the device explain its repair.</p>
+            {% endif %}
+        </div>
     </div>
     <div class="card">
         <div class="card-head"><div><div class="card-title">Signal strength</div><div class="card-sub">RSSI in dBm, recent telemetry</div></div></div>
-        <div class="card-body"><div class="h-56"><canvas id="rssiChart"></canvas></div></div>
+        <div class="card-body"><div class="h-64"><canvas id="rssiChart"></canvas></div></div>
     </div>
 </div>
 
@@ -68,6 +142,10 @@
                 <input type="checkbox" name="edge_healing" class="w-4 h-4 accent-[#1f6f50]" {% if device.desired_edge_healing %}checked{% endif %}>
                 <span><span class="font-medium">Edge (on-device) healing</span><span class="block text-xs text-muted">When off, all repair is left to the cloud tier</span></span>
             </label>
+            <label class="flex items-center gap-3 text-sm py-1">
+                <input type="checkbox" name="anomaly_detection" class="w-4 h-4 accent-[#1f6f50]" {% if device.desired_anomaly_detection %}checked{% endif %}>
+                <span><span class="font-medium">Early leak detection</span><span class="block text-xs text-muted">Heap trend detector alongside the fixed threshold. Off = threshold only</span></span>
+            </label>
             <button type="submit" class="btn-primary">Save and push</button>
         </div>
     </form>
@@ -83,6 +161,7 @@
                 <tr><td class="text-muted">Telemetry interval</td><td class="text-right">{{ running.telemetry_interval_s }} s</td></tr>
                 <tr><td class="text-muted">Heap threshold</td><td class="text-right tabular-nums">{{ running.heap_low_bytes }} B</td></tr>
                 <tr><td class="text-muted">Edge healing</td><td class="text-right">{{ running.edge_healing|yesno:"On,Off" }}</td></tr>
+                <tr><td class="text-muted">Early leak detection</td><td class="text-right">{{ running.anomaly_detection|yesno:"On,Off" }}</td></tr>
                 <tr><td class="text-muted">Max allocatable block</td><td class="text-right tabular-nums">{% if device.latest.max_alloc_heap %}{% widthratio device.latest.max_alloc_heap 1024 1 %} KB{% else %}&ndash;{% endif %}</td></tr>
                 <tr><td class="text-muted">Last reset reason</td><td class="text-right mono">{{ device.latest.reset_reason|floatformat:0|default:"&ndash;" }}</td></tr>
             </tbody>
@@ -122,32 +201,96 @@
 <script>
 (function () {
     const fmt = iso => new Date(iso).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', second: '2-digit'});
-    function lineChart(el, color, fill) {
-        return new Chart(document.getElementById(el), {
-            type: 'line',
-            data: { labels: [], datasets: [{ data: [], borderColor: color, backgroundColor: fill, fill: true, borderWidth: 1.75, pointRadius: 0, tension: 0.25 }] },
-            options: {
-                maintainAspectRatio: false, animation: false,
-                plugins: { legend: { display: false } },
-                interaction: { intersect: false, mode: 'index' },
-                scales: { x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } }, y: { ticks: { maxTicksLimit: 5 } } }
+    const COLORS = { ok: '#2e7d4f', warn: '#a86a12', bad: '#b42318', accent: '#1f6f50' };
+
+    const heap = new Chart(document.getElementById('heapChart'), {
+        type: 'line',
+        data: { labels: [], datasets: [
+            { label: 'Free heap (KB)', data: [], yAxisID: 'y', borderColor: COLORS.accent, backgroundColor: 'rgba(31,111,80,0.08)', fill: true, borderWidth: 1.75, pointRadius: 0, tension: 0.25, order: 1 },
+            { label: 'Limit (KB)', data: [], yAxisID: 'y', borderColor: COLORS.bad, borderDash: [6, 4], borderWidth: 1.25, pointRadius: 0, fill: false, order: 2 },
+            { label: 'Leak evidence (%)', data: [], yAxisID: 'y2', borderColor: COLORS.warn, backgroundColor: 'rgba(168,106,18,0.14)', fill: true, borderWidth: 1.25, pointRadius: 0, stepped: true, order: 3 },
+        ] },
+        options: {
+            maintainAspectRatio: false, animation: false,
+            plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 12, boxHeight: 2, usePointStyle: false } } },
+            interaction: { intersect: false, mode: 'index' },
+            scales: {
+                x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } },
+                y: { ticks: { maxTicksLimit: 5 }, title: { display: true, text: 'KB' } },
+                y2: { position: 'right', min: 0, max: 100, grid: { display: false }, ticks: { maxTicksLimit: 3, callback: v => v + '%' } },
             }
-        });
+        }
+    });
+    const rssi = new Chart(document.getElementById('rssiChart'), {
+        type: 'line',
+        data: { labels: [], datasets: [{ data: [], borderColor: COLORS.warn, backgroundColor: 'rgba(168,106,18,0.07)', fill: 'start', borderWidth: 1.75, pointRadius: 0, tension: 0.25 }] },
+        options: { maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } },
+                   interaction: { intersect: false, mode: 'index' },
+                   scales: { x: { ticks: { maxTicksLimit: 6 }, grid: { display: false } }, y: { ticks: { maxTicksLimit: 5 } } } }
+    });
+
+    const band = v => v >= 80 ? 'ok' : v >= 50 ? 'warn' : 'bad';
+    const setBadge = (el, kind, text) => { el.className = 'badge-' + kind; el.textContent = text; };
+
+    function renderHealth(L) {
+        if (L.health == null) return;
+        const v = Math.round(L.health), b = band(v);
+        document.getElementById('healthValue').textContent = v;
+        const ring = document.getElementById('healthRing');
+        ring.style.strokeDashoffset = 326.7 * (1 - v / 100);
+        ring.style.stroke = COLORS[b];
+        setBadge(document.getElementById('healthLabel'), b, {ok: 'Healthy', warn: 'Degraded', bad: 'At risk'}[b]);
+        const parts = { h_mem: 'memory', h_msg: 'messaging', h_link: 'link', h_live: 'liveness & config' };
+        let worst = null;
+        for (const key in parts) {
+            const el = document.querySelector('[data-part="' + key + '"]');
+            const pv = L[key];
+            if (pv == null) continue;
+            el.querySelector('.part-val').textContent = Math.round(pv);
+            const bar = el.querySelector('.part-bar');
+            bar.style.width = pv + '%';
+            bar.style.background = COLORS[band(pv)];
+            if (worst === null || pv < L[worst]) worst = key;
+        }
+        document.getElementById('healthHint').textContent = v >= 80
+            ? 'All areas look normal.'
+            : 'Weakest area: ' + parts[worst] + ' (' + Math.round(L[worst]) + ').';
     }
-    const heap = lineChart('heapChart', '#1f6f50', 'rgba(31,111,80,0.08)');
-    const rssi = lineChart('rssiChart', '#a86a12', 'rgba(168,106,18,0.07)');
-    rssi.data.datasets[0].fill = 'start';
+
+    function renderLeak(L) {
+        const badge = document.getElementById('leakBadge');
+        if (L.leak_score == null) { setBadge(badge, 'neutral', 'No data'); return; }
+        const ev = Math.round(L.leak_score * 100), eta = L.heap_eta_s, slope = L.heap_slope;
+        document.getElementById('slopeValue').textContent = slope == null ? '–' : (slope / 1024).toFixed(2);
+        document.getElementById('etaValue').textContent = eta == null || eta < 0 ? 'stable' : '~' + Math.round(eta) + ' s';
+        document.getElementById('evidenceValue').textContent = ev + '%';
+        document.getElementById('evidenceBar').style.width = ev + '%';
+        if (L.anomaly_detection === 0) setBadge(badge, 'neutral', 'Off: threshold only');
+        else if (ev >= 100) setBadge(badge, 'bad', 'Leak detected');
+        else if (ev > 0 && eta != null && eta >= 0) setBadge(badge, 'warn', 'Trend building');
+        else setBadge(badge, 'ok', 'Watching');
+    }
+
     function refresh() {
         fetch("{% url 'devices:metrics' device.device_id %}").then(r => r.json()).then(d => {
+            const L = d.latest || {};
+            const limitKb = L.heap_low_bytes ? Math.round(L.heap_low_bytes / 1024) : null;
             heap.data.labels = d.free_heap.t.map(fmt);
             heap.data.datasets[0].data = d.free_heap.v.map(v => Math.round(v / 1024));
+            heap.data.datasets[1].data = d.free_heap.v.map(() => limitKb);
+            // align leak evidence to the heap timestamps (same telemetry messages)
+            const evBy = {};
+            d.leak_score.t.forEach((t, i) => evBy[t] = Math.round(d.leak_score.v[i] * 100));
+            heap.data.datasets[2].data = d.free_heap.t.map(t => evBy[t] ?? null);
             rssi.data.labels = d.rssi.t.map(fmt);
             rssi.data.datasets[0].data = d.rssi.v;
             heap.update(); rssi.update();
+            renderHealth(L);
+            renderLeak(L);
         });
     }
     refresh();
-    setInterval(refresh, 10000);
+    setInterval(refresh, 5000);
 })();
 </script>
 {% endblock %}

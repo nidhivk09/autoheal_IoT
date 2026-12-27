@@ -3,6 +3,7 @@
         <tr>
             <th>Device</th>
             <th>Status</th>
+            <th>Health</th>
             <th>Last seen</th>
             <th>Firmware</th>
             <th>Edge healing</th>
@@ -21,6 +22,17 @@
                 {% if device.display_name != device.device_id %}<div class="mono text-muted">{{ device.device_id }}</div>{% endif %}
             </td>
             <td>{% include "devices/_status.html" %}</td>
+            <td>
+                {% with h=device.latest.health %}
+                {% if h is None %}<span class="text-muted">&ndash;</span>
+                {% else %}
+                <div class="flex items-center gap-2 w-28">
+                    <div class="flex-1 h-1.5 rounded-full bg-canvas overflow-hidden"><div class="h-full rounded-full {% if h >= 80 %}bg-ok{% elif h >= 50 %}bg-warn{% else %}bg-bad{% endif %}" style="width: {{ h|floatformat:0 }}%"></div></div>
+                    <span class="tabular-nums text-sm font-medium w-7 text-right">{{ h|floatformat:0 }}</span>
+                </div>
+                {% endif %}
+                {% endwith %}
+            </td>
             <td class="text-muted whitespace-nowrap">{% if device.last_seen %}{{ device.last_seen|timesince }} ago{% else %}never{% endif %}</td>
             <td class="mono">{{ device.firmware_version|default:"&ndash;" }}</td>
             <td>{% if device.desired_edge_healing %}<span class="badge-ok">On</span>{% else %}<span class="badge-neutral">Off</span>{% endif %}</td>
@@ -35,7 +47,7 @@
             <td class="text-right tabular-nums">{{ device.latest.buffered|floatformat:0|default:"&ndash;" }}</td>
         </tr>
         {% empty %}
-        <tr><td colspan="10" class="text-muted py-8 text-center">No devices yet. They appear automatically once they send telemetry.</td></tr>
+        <tr><td colspan="11" class="text-muted py-8 text-center">No devices yet. They appear automatically once they send telemetry.</td></tr>
         {% endfor %}
     </tbody>
 </table>
