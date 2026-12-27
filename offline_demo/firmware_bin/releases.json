@@ -1,0 +1,4 @@
+[
+  {"blob_name": "firmware-1.2.0.bin", "version": "1.2.0", "variant": "good"},
+  {"blob_name": "firmware-1.2.1-bad.bin", "version": "1.2.1-bad", "variant": "bad"}
+]

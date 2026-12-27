@@ -1,0 +1,11 @@
+# the webapp's requirements, minus Azure SDKs, plus the local stand-ins
+Django==5.0.6
+djangorestframework==3.15.2
+psycopg2-binary==2.9.12
+python-dotenv==1.0.1
+APScheduler==3.10.4
+requests==2.32.3
+cryptography
+pgserver==0.1.4
+platformio
+pyserial
